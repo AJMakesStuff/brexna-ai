@@ -114,8 +114,10 @@ class CodexAdapter(Adapter):
         argv = info.command + ['exec', '--json', '--skip-git-repo-check', '--ignore-user-config',
                                '--ignore-rules', '--sandbox', 'read-only']
         argv += lockdown_options()
-        # TOML basic strings use the same escaping as JSON strings.
-        argv += ['-c', 'developer_instructions=' + json.dumps(request.system, ensure_ascii=True)]
+        # TOML basic strings accept JSON escaping, except that surrogate pairs are
+        # invalid (so non-ASCII text is sent as is) and DEL must be escaped.
+        instructions = json.dumps(request.system, ensure_ascii=False).replace('\x7f', '\\u007f')
+        argv += ['-c', 'developer_instructions=' + instructions]
         if request.effort:
             argv += ['-c', f'model_reasoning_effort="{request.effort}"']
         if request.model:

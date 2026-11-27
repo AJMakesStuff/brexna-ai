@@ -10,14 +10,15 @@
     {% else %}
     <title>Brexna AI | Productivity AI Chatbot</title>
     {% endif %}
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='20261127-providers-2') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='20261127-audit') }}">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="shortcut icon" href="{{ url_for('static', filename='favicon.ico') }}" type="image/x-icon"
-        sizes="1638x1638" />
-    <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+    <link rel="shortcut icon" href="{{ url_for('static', filename='favicon.ico') }}" type="image/png"
+        sizes="256x256" />
+    <!-- Credentials are needed to fetch the manifest when an access token is set. -->
+    <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}" crossorigin="use-credentials">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-okaidia.min.css" rel="stylesheet" />
     <script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.4.17/dist/purify.min.js"></script>
 </head>
 
 <body>
@@ -159,8 +160,8 @@
     <div id="chat-config" hidden
          data-personalities='{{ personalities | tojson }}'
          data-multiple-personalities="{{ enable_multiple_personalities_str }}"></div>
-    <script src="{{ url_for('static', filename='providers.js', v='20261127-docker') }}"></script>
-    <script src="{{ url_for('static', filename='script.js', v='20261127-providers') }}"></script>
+    <script src="{{ url_for('static', filename='providers.js', v='20261127-audit') }}"></script>
+    <script src="{{ url_for('static', filename='script.js', v='20261127-audit') }}"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-python.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-javascript.min.js"></script>

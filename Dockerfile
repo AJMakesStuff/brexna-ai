@@ -17,8 +17,8 @@ COPY app.py personalities.py ./
 COPY providers ./providers
 COPY templates ./templates
 COPY static ./static
-RUN mkdir -p /app/data && chown -R brexna:brexna /app
+RUN mkdir -p /app/data && chown brexna:brexna /app/data
 USER brexna
 EXPOSE 5000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=3)"
-CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "1", "--threads", "8", "--timeout", "240", "app:app"]
+CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "1", "--threads", "24", "--timeout", "240", "app:app"]

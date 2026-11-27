@@ -43,16 +43,26 @@ document.addEventListener('DOMContentLoaded', function () {
     let voiceSessionActive = false;
     let playbackId = 0;
     let voices = [];
-    let selectedVoice = null;
     let currentSelectedPersonality = 'brexna'; // Default to brexna
 
     let sessionId = crypto.randomUUID();
-    localStorage.setItem('chatSessionId', sessionId);
-    console.log('Generated new session ID on refresh:', sessionId);
 
     const MAX_SPEECH_CHUNK_LENGTH = 500;
+    const MAX_VOICE_CHECKS = 10;
+    let voiceChecks = 0;
 
     // --- Utility Functions ---
+
+    // Storage can be blocked by browser privacy settings; preferences are optional.
+    function readSetting(key) {
+        try { return localStorage.getItem(key); } catch { return null; }
+    }
+
+    function writeSetting(key, value) {
+        try { localStorage.setItem(key, value); } catch { /* Not remembered. */ }
+    }
+
+    writeSetting('chatSessionId', sessionId);
 
     function updatePersonalityDisplay(personalityKey) {
         if (currentPersonalityDisplay) {
@@ -94,8 +104,8 @@ document.addEventListener('DOMContentLoaded', function () {
         defaultOption.textContent = 'Default Browser Voice';
         targetSelectElement.appendChild(defaultOption);
 
-        let storedVoiceURI = localStorage.getItem('selectedVoiceURI');
-        let preferredVoiceFound = false;
+        // null means no choice has been made; '' means the browser's default voice.
+        const storedVoiceURI = readSetting('selectedVoiceURI');
 
         voices.forEach(voice => {
             const option = document.createElement('option');
@@ -105,28 +115,22 @@ document.addEventListener('DOMContentLoaded', function () {
                 option.textContent += ' - Default';
             }
             targetSelectElement.appendChild(option);
-
-            if (storedVoiceURI && voice.voiceURI === storedVoiceURI) {
-                selectedVoice = voice;
-                preferredVoiceFound = true;
-            }
         });
 
-        if (!preferredVoiceFound) {
-            selectedVoice = voices.find(
-                voice => voice.lang === 'en-GB' && voice.name.includes('Google UK English Male')
-            ) || voices.find(
-                voice => voice.lang === 'en-US' && voice.name.includes('Google US English')
-            ) || voices.find(voice => voice.lang.startsWith('en')) || (voices.length > 0 ? voices[0] : null);
-
-            if (selectedVoice) {
-                localStorage.setItem('selectedVoiceURI', selectedVoice.voiceURI);
-            } else {
-                localStorage.removeItem('selectedVoiceURI');
-            }
+        // The saved choice is never overwritten here: voices may still be loading.
+        let shown = storedVoiceURI;
+        if (shown === null || (shown && !voices.some(voice => voice.voiceURI === shown))) {
+            shown = preferredVoice(voices)?.voiceURI || '';
         }
+        targetSelectElement.value = shown;
+    }
 
-        targetSelectElement.value = selectedVoice ? selectedVoice.voiceURI : '';
+    function preferredVoice(available) {
+        return available.find(
+            voice => voice.lang === 'en-GB' && voice.name.includes('Google UK English Male')
+        ) || available.find(
+            voice => voice.lang === 'en-US' && voice.name.includes('Google US English')
+        ) || available.find(voice => voice.lang.startsWith('en')) || available[0] || null;
     }
 
     function checkAndPopulateVoices() {
@@ -136,12 +140,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
         // Only try to populate if voices are not yet loaded
         if (window.speechSynthesis.getVoices().length === 0) {
-            setTimeout(() => {
-                // Call populateVoiceList for both (if they exist) as voices might just be loading
-                if (modalVoiceSelectPersonalityModal) populateVoiceList(modalVoiceSelectPersonalityModal);
-                populateVoiceList(modalVoiceSelectStandalone); // Always populate standalone
-            }, 200);
-            setTimeout(checkAndPopulateVoices, 1000); // Keep checking
+            // Some browsers never provide voices; onvoiceschanged still covers late arrivals.
+            if (++voiceChecks < MAX_VOICE_CHECKS) setTimeout(checkAndPopulateVoices, 1000);
         } else {
             // If voices are loaded and not yet populated
             if (voices.length === 0) {
@@ -242,12 +242,9 @@ document.addEventListener('DOMContentLoaded', function () {
             return;
         }
 
-        modalPersonalitySelect.value = localStorage.getItem('selectedPersonality') || 'brexna';
+        modalPersonalitySelect.value = currentSelectedPersonality;
 
         populateVoiceList(modalVoiceSelectPersonalityModal);
-        if (modalVoiceSelectPersonalityModal) {
-            modalVoiceSelectPersonalityModal.value = localStorage.getItem('selectedVoiceURI') || '';
-        }
 
         personalityModal.classList.add('visible');
         document.body.style.overflow = 'hidden';
@@ -261,18 +258,17 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function savePersonalitySelection() {
-        sessionId = crypto.randomUUID();
-        localStorage.setItem('chatSessionId', sessionId);
-        console.log('Personality changed. New session ID generated:', sessionId);
+        const chosen = modalPersonalitySelect && ENABLE_MULTIPLE_PERSONALITIES_JS
+            ? modalPersonalitySelect.value : 'brexna';
 
-        chatBox.innerHTML = initialGreetingMarkup;
-
-        if (modalPersonalitySelect && ENABLE_MULTIPLE_PERSONALITIES_JS) {
-            currentSelectedPersonality = modalPersonalitySelect.value;
-        } else {
-            currentSelectedPersonality = 'brexna';
+        // Saving only a voice must not discard the current conversation.
+        if (chosen !== currentSelectedPersonality) {
+            sessionId = crypto.randomUUID();
+            writeSetting('chatSessionId', sessionId);
+            chatBox.innerHTML = initialGreetingMarkup;
+            currentSelectedPersonality = chosen;
         }
-        localStorage.setItem('selectedPersonality', currentSelectedPersonality);
+        writeSetting('selectedPersonality', currentSelectedPersonality);
 
         updatePersonalityDisplay(currentSelectedPersonality);
         closePersonalityModal();
@@ -280,7 +276,6 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function openSpeechSettingsModal() {
         populateVoiceList(modalVoiceSelectStandalone); // Ensure voices are populated and visibility updated
-        modalVoiceSelectStandalone.value = localStorage.getItem('selectedVoiceURI') || '';
 
         speechSettingsModal.classList.add('visible');
         document.body.style.overflow = 'hidden';
@@ -294,9 +289,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function saveSpeechSettings() {
-        localStorage.setItem('selectedVoiceURI', modalVoiceSelectStandalone.value);
-        selectedVoice = window.speechSynthesis?.getVoices().find(v => v.voiceURI === modalVoiceSelectStandalone.value) || null;
-        console.log("Speech settings saved.");
+        writeSetting('selectedVoiceURI', modalVoiceSelectStandalone.value);
         closeSpeechSettingsModal();
     }
 
@@ -344,41 +337,36 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Handle initial personality and speech setting loading
     if (!ENABLE_MULTIPLE_PERSONALITIES_JS) {
-        localStorage.setItem('selectedPersonality', 'brexna');
+        writeSetting('selectedPersonality', 'brexna');
         currentSelectedPersonality = 'brexna';
 
         populateVoiceList(modalVoiceSelectStandalone); // Ensure visibility and population on load
-        modalVoiceSelectStandalone.value = localStorage.getItem('selectedVoiceURI') || '';
 
     } else {
-        const storedPersonality = localStorage.getItem('selectedPersonality');
-        if (!storedPersonality) {
-            localStorage.setItem('selectedPersonality', 'brexna');
+        const storedPersonality = readSetting('selectedPersonality');
+        // A saved personality that no longer exists would make every message fail.
+        if (!storedPersonality || !Object.hasOwn(PERSONALITIES_DATA, storedPersonality)) {
+            writeSetting('selectedPersonality', 'brexna');
             currentSelectedPersonality = 'brexna';
             openPersonalityModal(); // Open personality modal if no personality is stored
         } else {
             currentSelectedPersonality = storedPersonality;
             populateVoiceList(modalVoiceSelectPersonalityModal); // Ensure visibility and population on load
-            if (modalVoiceSelectPersonalityModal) {
-                modalVoiceSelectPersonalityModal.value = localStorage.getItem('selectedVoiceURI') || '';
-            }
         }
         updatePersonalityDisplay(currentSelectedPersonality); // Update display for current personality
     }
 
-    // These event listeners simply update local storage and selectedVoice.
+    // These event listeners save the voice choice and keep both dropdowns in step.
     if (modalVoiceSelectPersonalityModal) {
         modalVoiceSelectPersonalityModal.addEventListener('change', function () {
-            localStorage.setItem('selectedVoiceURI', this.value);
-            selectedVoice = window.speechSynthesis.getVoices().find(v => v.voiceURI === this.value) || null;
+            writeSetting('selectedVoiceURI', this.value);
             if (modalVoiceSelectStandalone) {
                 modalVoiceSelectStandalone.value = this.value; // Sync value
             }
         });
     }
     modalVoiceSelectStandalone.addEventListener('change', function () {
-        localStorage.setItem('selectedVoiceURI', this.value);
-        selectedVoice = window.speechSynthesis.getVoices().find(v => v.voiceURI === this.value) || null;
+        writeSetting('selectedVoiceURI', this.value);
         if (modalVoiceSelectPersonalityModal) {
             modalVoiceSelectPersonalityModal.value = this.value; // Sync value
         }
@@ -412,9 +400,19 @@ document.addEventListener('DOMContentLoaded', function () {
         chatBox.scrollTop = chatBox.scrollHeight;
     });
 
+    // Links in replies open separately, because leaving the page would lose the chat.
+    window.DOMPurify?.addHook('afterSanitizeAttributes', node => {
+        if (node.tagName === 'A' && node.hasAttribute('href')) {
+            node.setAttribute('target', '_blank');
+            node.setAttribute('rel', 'noopener noreferrer');
+        }
+    });
+
     function renderMarkdown(element, text) {
         if (window.marked && window.DOMPurify) {
-            element.innerHTML = DOMPurify.sanitize(marked.parse(text));
+            // Replies may not restyle the page or add forms that submit elsewhere.
+            element.innerHTML = DOMPurify.sanitize(marked.parse(text),
+                { FORBID_TAGS: ['style', 'form'], FORBID_ATTR: ['style'] });
         } else {
             element.textContent = text;
         }
@@ -497,9 +495,12 @@ document.addEventListener('DOMContentLoaded', function () {
             stopSpeakingButton.style.display = 'flex';
 
             let cleanedText = text;
-            cleanedText = cleanedText.replace(/^(\*|\-|\+) /gm, '');
-            cleanedText = cleanedText.replace(/(\*\*|__|\*|_)([^\s].*?)\1/g, '$2');
+            // Code blocks go first so their contents cannot confuse the other rules.
             cleanedText = cleanedText.replace(/```[\s\S]*?```/g, '');
+            cleanedText = cleanedText.replace(/^(\*|\-|\+) /gm, '');
+            cleanedText = cleanedText.replace(/(\*\*|\*)([^\s].*?)\1/g, '$2');
+            // Underscores inside words, as in file_name_here, are not emphasis.
+            cleanedText = cleanedText.replace(/(?<![A-Za-z0-9])(__|_)(?=\S)(.*?\S)\1(?![A-Za-z0-9])/g, '$2');
             cleanedText = cleanedText.replace(/`([^`]+?)`/g, '$1');
             cleanedText = cleanedText.replace(/^(#+)\s*/gm, '');
             cleanedText = cleanedText.replace(/\n\n+/g, '. ');
@@ -507,7 +508,8 @@ document.addEventListener('DOMContentLoaded', function () {
             cleanedText = cleanedText.replace(/\s+/g, ' ').trim();
 
             const words = cleanedText.split(' ');
-            const numChunks = Math.ceil(words.length / MAX_SPEECH_CHUNK_LENGTH);
+            // A reply made only of code leaves nothing to say.
+            const numChunks = cleanedText ? Math.ceil(words.length / MAX_SPEECH_CHUNK_LENGTH) : 0;
             let currentChunkIndex = 0;
 
             const speakNextChunk = () => {
@@ -519,7 +521,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     const utterance = new SpeechSynthesisUtterance(chunk);
 
                     const currentVoices = window.speechSynthesis.getVoices();
-                    const storedVoiceURI = localStorage.getItem('selectedVoiceURI');
+                    let storedVoiceURI = null;
+                    try { storedVoiceURI = localStorage.getItem('selectedVoiceURI'); } catch { /* Storage blocked. */ }
                     let voiceToUse = null;
 
                     if (storedVoiceURI) {
@@ -530,11 +533,13 @@ document.addEventListener('DOMContentLoaded', function () {
                         ? (modalVoiceSelectPersonalityModal)
                         : (modalVoiceSelectStandalone);
 
-                    if (!voiceToUse && activeVoiceSelect && activeVoiceSelect.value) {
+                    const useBrowserDefault = storedVoiceURI === '';
+
+                    if (!useBrowserDefault && !voiceToUse && activeVoiceSelect && activeVoiceSelect.value) {
                         voiceToUse = currentVoices.find(v => v.voiceURI === activeVoiceSelect.value);
                     }
 
-                    if (!voiceToUse && currentVoices.length > 0) {
+                    if (!useBrowserDefault && !voiceToUse && currentVoices.length > 0) {
                         voiceToUse = currentVoices.find(
                             voice => voice.lang === 'en-GB' && voice.name.includes('Google UK English Male')
                         ) || currentVoices.find(
@@ -545,8 +550,6 @@ document.addEventListener('DOMContentLoaded', function () {
                     if (voiceToUse) {
                         utterance.voice = voiceToUse;
                         utterance.lang = voiceToUse.lang;
-                    } else {
-                        console.warn("No suitable voice found for speaking. Using browser's default.");
                     }
 
                     utterance.rate = 1.12;
@@ -587,7 +590,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function finishSpeechReply(resumeListening) {
         if (resumeListening && voiceSessionActive) {
-            if (recognition && !micButton.classList.contains('listening')) recognition.start();
+            if (recognition && !micButton.classList.contains('listening')) startListening();
         } else {
             voiceSessionActive = false;
             if (recognition) recognition.stop();
@@ -596,18 +599,21 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
+    // start() throws if recognition is already starting or running.
+    function startListening() {
+        try {
+            recognition.start();
+        } catch (error) {
+            console.warn('Speech recognition could not start:', error);
+        }
+    }
+
     function isGoodbye(message) {
         return /\b(?:good[\s-]*bye|bye(?:[\s-]*bye)?)\b/i.test(message);
     }
 
     function removeInitialGreeting() {
-        const currentInitialGreeting = document.getElementById('initial-greeting');
-        if (currentInitialGreeting && !currentInitialGreeting.classList.contains('hidden')) {
-            currentInitialGreeting.classList.add('hidden');
-            currentInitialGreeting.addEventListener('transitionend', () => {
-                currentInitialGreeting.remove();
-            }, { once: true });
-        }
+        document.getElementById('initial-greeting')?.remove();
     }
 
     function toggleSpeechInput() {
@@ -623,7 +629,7 @@ document.addEventListener('DOMContentLoaded', function () {
         } else {
             voiceSessionActive = true;
             userInput.value = '';
-            recognition.start();
+            startListening();
         }
     }
 
@@ -658,7 +664,8 @@ document.addEventListener('DOMContentLoaded', function () {
             const follow = chatBox.scrollHeight - chatBox.scrollTop - chatBox.clientHeight < 120;
             if (!element) element = addMessage('bot', '');
             typeMessage(element, text);
-            if (follow) chatBox.scrollTop = chatBox.scrollHeight;
+            // Instant, so a half-finished smooth scroll cannot stop the reply being followed.
+            if (follow) chatBox.scrollTo({ top: chatBox.scrollHeight, behavior: 'instant' });
         };
         return {
             append(delta) {
@@ -777,6 +784,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 } else if (type === 'done') {
                     answer = data.response;
                 } else if (type === 'error') {
+                    // The stream can report a Stop before the cancel request has returned.
+                    if (data.code === 'cancelled' && active.stopping) active.stopped = true;
                     failure = data.error;
                 }
             });
@@ -785,6 +794,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 throw new Error('The reply was interrupted before it finished.');
             }
             reply.finish(answer);
+            // A successful reply can clear an earlier sign-in warning.
+            providers.refresh();
             // Speech starts only once the reply is complete, and must not keep the chat locked.
             if (isSpeechInput && ('speechSynthesis' in window)) {
                 speakMessage(answer, !isGoodbye(message)).catch(error => console.error('Speech playback failed:', error));
@@ -800,7 +811,11 @@ document.addEventListener('DOMContentLoaded', function () {
                     : `Error: ${error.message || error}`);
                 providers.refresh();
             }
-            if (!userInput.value) userInput.value = message;
+            if (!userInput.value) {
+                userInput.value = message;
+                userInput.style.height = 'auto';
+                userInput.style.height = (userInput.scrollHeight) + 'px';
+            }
             chatBox.scrollTop = chatBox.scrollHeight;
         } finally {
             clearTimeout(timeout);

@@ -75,12 +75,13 @@
         if (!provider.installed) return 'Not installed';
         if (!provider.available) return 'Unavailable';
         if (provider.authenticated === false) return 'Sign-in required';
-        return 'Ready';
+        // Only a confirmed sign-in is ready; null means Brexna could not tell.
+        return provider.authenticated === true ? 'Ready' : 'Sign-in not confirmed';
     }
 
     function stateName(provider) {
         if (!provider.available) return 'unavailable';
-        return provider.authenticated === false ? 'warning' : 'ready';
+        return provider.authenticated === true ? 'ready' : 'warning';
     }
 
     function renderBar() {
@@ -114,6 +115,8 @@
             message = `${provider.name}: ${provider.reason}`;
         } else if (provider && provider.authenticated === false) {
             message = `${provider.name}: ${provider.authDetail}`;
+        } else if (provider && provider.authenticated !== true) {
+            message = `${provider.name}: sign-in not confirmed. Use Test connection in AI Settings to check it.`;
         }
         notice.textContent = message;
         notice.hidden = !message;
@@ -328,7 +331,9 @@
         selection() {
             const provider = current();
             if (!provider) return {};
-            return { provider: provider.id, model: modelOf(provider), reasoningEffort: effortOf(provider) };
+            // A saved model is ignored if this CLI version can no longer select one.
+            const model = provider.capabilities.modelSelection ? modelOf(provider) : 'default';
+            return { provider: provider.id, model, reasoningEffort: effortOf(provider) };
         },
         name: () => current()?.name || 'The AI provider',
         timeout: () => timeout,

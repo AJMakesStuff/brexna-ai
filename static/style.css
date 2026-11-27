@@ -156,11 +156,6 @@ button:hover {
     justify-content:center;
     text-align:center;
     padding:35px 0 55px;
-    transition:opacity .15s;
-}
-
-.initial-greeting-message.hidden {
-    display:none;
 }
 
 .greeting-mark {

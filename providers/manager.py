@@ -262,6 +262,9 @@ class ProviderManager:
             text = ''.join(parts).strip()
             if not text:
                 raise self._failure('empty', adapter)
+            if info.authenticated is not True:
+                # A real reply proves the sign-in works, so stale warnings are cleared.
+                info.authenticated, info.auth_detail = True, 'Signed in'
             yield 'done', text
         finally:
             shutil.rmtree(scratch, ignore_errors=True)

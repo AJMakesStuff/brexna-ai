@@ -9,8 +9,8 @@
   "icons": [
     {
       "src": "/static/favicon.ico",
-      "sizes": "1638x1638",
-      "type": "image/x-icon"
+      "sizes": "256x256",
+      "type": "image/png"
     }
   ]
 }

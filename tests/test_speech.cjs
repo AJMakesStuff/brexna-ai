@@ -83,6 +83,36 @@ test('cancelled playback callbacks cannot restart listening or queue more speech
     assert.equal(utterances.length, 1);
 });
 
+test('underscores inside identifiers are spoken, emphasis markers are not', () => {
+    const { context, utterances } = setup();
+    context.MAX_SPEECH_CHUNK_LENGTH = 100;
+    context.speakMessage('Open my_file_name and _read_ it\n```\na_b\n```', false);
+    assert.equal(utterances[0].text.trim(), 'Open my_file_name and read it');
+});
+
+test('a reply containing only code speaks nothing and ends cleanly', async () => {
+    const { context, calls, utterances } = setup();
+    await context.speakMessage('```js\nlet a = 1;\n```', false);
+    assert.equal(utterances.length, 0);
+    assert.equal(calls.stop, 1);
+});
+
+test('a microphone that is already starting does not throw', async () => {
+    const { context, utterances } = setup();
+    context.recognition.start = () => { throw new Error('InvalidStateError'); };
+    const done = context.speakMessage('Hi', true);
+    utterances[0].onend();
+    await done;
+});
+
+test('the browser default voice choice is respected', () => {
+    const { context, utterances } = setup();
+    context.localStorage.getItem = () => '';
+    context.window.speechSynthesis.getVoices = () => [{ voiceURI: 'a', name: 'A', lang: 'en-US' }];
+    context.speakMessage('Hi', false);
+    assert.equal(utterances[0].voice, undefined);
+});
+
 test('failed farewell playback leaves the microphone stopped', async () => {
     const { context, calls, utterances } = setup();
     const done = context.speakMessage('Goodbye!', false);

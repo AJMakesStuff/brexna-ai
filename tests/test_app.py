@@ -62,6 +62,25 @@ class BasicTests(ChatCase):
                 self.assertEqual(self.client.post('/chat', json=body).status_code, 400)
         self.assertEqual(self.calls('claude'), [])
 
+    def test_longest_non_english_message_is_accepted(self):
+        for ascii_only in (False, True):
+            body = {**self.body, 'sessionId': str(uuid.uuid4()), 'message': '\U0001F44B' * 16000}
+            response = self.client.post('/chat', data=json.dumps(body, ensure_ascii=ascii_only).encode(),
+                                        content_type='application/json')
+            self.assertEqual(response.status_code, 200)
+
+    def test_oversized_request_gets_a_json_error(self):
+        response = self.send(padding='x' * 300000)
+        self.assertEqual(response.status_code, 413)
+        self.assertIn('error', response.json)
+
+    def test_successful_reply_clears_a_stale_sign_in_warning(self):
+        self.control('claude', 'logged_out')
+        self.assertFalse(self.client.get('/api/providers/claude').json['authenticated'])
+        self.control('claude')
+        self.assertEqual(self.send().status_code, 200)
+        self.assertTrue(self.client.get('/api/providers/claude').json['authenticated'])
+
     def test_successful_response_for_each_provider(self):
         for provider in ('claude', 'codex', 'gemini'):
             with self.subTest(provider=provider):
@@ -379,6 +398,10 @@ class SecurityTests(ChatCase):
             response = self.client.post(path, data=json.dumps(self.body), content_type='text/plain')
             self.assertEqual(response.status_code, 400)
         self.assertEqual(self.calls('claude'), [])
+
+    def test_malformed_origin_is_rejected(self):
+        response = self.client.post('/chat', json=self.body, headers={'Origin': 'http://['})
+        self.assertEqual(response.status_code, 403)
 
     def test_dns_rebinding_and_network_clients_are_rejected(self):
         self.assertEqual(self.client.get('/api/providers', headers={'Host': 'evil.example'}).status_code, 403)

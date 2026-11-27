@@ -32,7 +32,7 @@ except ConfigError as error:
     raise SystemExit(f'Configuration error: {error}')
 
 app = Flask(__name__)
-app.config.update(MAX_CONTENT_LENGTH=32768, DATABASE=os.getenv('DATABASE_PATH') or 'data/chat.db')
+app.config.update(MAX_CONTENT_LENGTH=262144, DATABASE=os.getenv('DATABASE_PATH') or 'data/chat.db')
 app.extensions['providers'] = ProviderManager(settings)
 
 
@@ -310,8 +310,11 @@ def protect():
             return jsonify(error='This host name is not allowed.'), 403
     if request.path.startswith(('/chat', '/api/')):
         origin = request.headers.get('Origin')
-        if (request.headers.get('Sec-Fetch-Site') in ('cross-site', 'same-site')
-                or (origin is not None and urlsplit(origin).netloc.lower() != request.host.lower())):
+        try:
+            foreign = origin is not None and urlsplit(origin).netloc.lower() != request.host.lower()
+        except ValueError:
+            foreign = True
+        if request.headers.get('Sec-Fetch-Site') in ('cross-site', 'same-site') or foreign:
             return jsonify(error='Cross-site requests are not allowed.'), 403
         # JSON bodies cannot be sent cross-site without a preflight, which is never approved.
         if request.method == 'POST' and not request.is_json:
@@ -325,6 +328,11 @@ def security_headers(response):
     response.headers.setdefault('X-Frame-Options', 'DENY')
     response.headers.setdefault('Referrer-Policy', 'same-origin')
     return response
+
+
+@app.errorhandler(413)
+def too_large(_error):
+    return jsonify(error='The request is too large.'), 413
 
 
 @app.get('/')
@@ -349,7 +357,7 @@ def chat():
         raise ProviderError('failed', 'Unable to get an AI response.')
     except ProviderError as error:
         return error_response(error, turn.info.id if turn else None)
-    except (sqlite3.Error, ValueError, KeyError, TypeError):
+    except (sqlite3.Error, OSError, ValueError, KeyError, TypeError):
         app.logger.exception('Chat storage failure')
         return jsonify(error='Unable to read or save the conversation.'), 500
     finally:
