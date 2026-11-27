@@ -10,7 +10,7 @@
     {% else %}
     <title>Brexna AI | Productivity AI Chatbot</title>
     {% endif %}
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='20261127-audit') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='20261127-indicator') }}">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="shortcut icon" href="{{ url_for('static', filename='favicon.ico') }}" type="image/png"
         sizes="256x256" />
@@ -46,6 +46,9 @@
         </div>
 
         <footer class="composer-area">
+        <div id="typing-indicator" class="typing-indicator">
+            <span></span><span></span><span></span>
+        </div>
         <p id="provider-notice" class="provider-notice" role="status" hidden></p>
         <div class="provider-bar" role="group" aria-label="AI provider">
             <span id="provider-status" class="provider-dot" role="img" aria-label="Checking providers"></span>
@@ -55,9 +58,6 @@
             <button type="button" id="provider-settings-button" class="action-button">AI Settings</button>
         </div>
         <div class="input-container">
-            <div id="typing-indicator" class="typing-indicator">
-                <span></span><span></span><span></span>
-            </div>
             <textarea id="user-input" placeholder="What’s on your mind?" aria-label="Your message" rows="1"></textarea>
             <button id="mic-button" class="input-button" title="Speak your message">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"

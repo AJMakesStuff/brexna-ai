@@ -343,6 +343,7 @@ button:hover {
 }
 
 .composer-area {
+    position:relative;
     width:min(868px,100%);
     margin:0 auto;
     padding:20px 24px max(20px,env(safe-area-inset-bottom));
@@ -442,13 +443,14 @@ button:hover {
 
 .typing-indicator {
     position:absolute;
-    bottom:calc(100% + 10px);
-    left:8px;
+    /* Sits on the composer's top padding so it never covers the provider bar. */
+    bottom:calc(100% - 12px);
+    left:32px;
     display:flex;
     align-items:center;
     gap:6px;
     padding:8px 12px;
-    max-width:calc(100% - 16px);
+    max-width:calc(100% - 64px);
     background:var(--soft);
     border-radius:10px;
     visibility:hidden;
@@ -865,6 +867,10 @@ button:hover {
     }
     .composer-area {
         padding:16px 14px max(14px,env(safe-area-inset-bottom));
+    }
+    .typing-indicator {
+        left:22px;
+        max-width:calc(100% - 44px);
     }
     .input-container {
         padding:8px;
