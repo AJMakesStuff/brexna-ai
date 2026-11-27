@@ -2,6 +2,8 @@
 !requirements.txt
 !app.py
 !personalities.py
+!providers/
+!providers/*.py
 !templates/
 !templates/**
 !static/

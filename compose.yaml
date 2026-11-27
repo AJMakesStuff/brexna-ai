@@ -1,14 +1,36 @@
 services:
   brexna:
-    build: .
+    build:
+      context: .
+      args:
+        # "-" rather than ":-" lets an empty value install no CLI tools.
+        CLI_PACKAGES: ${CLI_PACKAGES-@anthropic-ai/claude-code @openai/codex @google/gemini-cli}
     ports:
-      - "5000:5000"
+      - "127.0.0.1:${PORT:-5000}:5000"
     environment:
-      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-pro}
+      # Requests reach the container from Docker's network, so a token is required.
+      BREXNA_ACCESS_TOKEN: ${BREXNA_ACCESS_TOKEN:?Set BREXNA_ACCESS_TOKEN (16 or more characters) in .env}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-}
       MULTIPLE_PERSON_BOOL: ${MULTIPLE_PERSON_BOOL:-false}
+      AI_PROVIDER: ${AI_PROVIDER:-auto}
+      AI_MODEL: ${AI_MODEL:-}
+      CODEX_MODEL: ${CODEX_MODEL:-}
+      CLAUDE_MODEL: ${CLAUDE_MODEL:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+      CLI_TIMEOUT: ${CLI_TIMEOUT:-180}
+      CLI_MAX_CONCURRENT_REQUESTS: ${CLI_MAX_CONCURRENT_REQUESTS:-2}
+      CLI_SESSION_RESUME: ${CLI_SESSION_RESUME:-true}
     volumes:
       - chat-data:/app/data
+      # Keeps the sign-ins of CLI tools installed in the container.
+      - cli-home:/home/brexna
+    # Reaps any processes the CLI tools leave behind.
+    init: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
 volumes:
   chat-data:
+  cli-home:

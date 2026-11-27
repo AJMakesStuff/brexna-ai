@@ -23,7 +23,7 @@ body {
     margin:0;
 }
 
-button,textarea,select {
+button,textarea,select,input {
     font:inherit;
 }
 
@@ -40,7 +40,7 @@ button,select,textarea {
     -webkit-tap-highlight-color:transparent;
 }
 
-button:focus-visible,select:focus-visible {
+button:focus-visible,select:focus-visible,input:focus-visible {
     outline:3px solid var(--accent);
     outline-offset:4px;
 }
@@ -593,6 +593,197 @@ button:hover {
     border-color:var(--accent);
 }
 
+[hidden] {
+    display:none!important;
+}
+
+#stop-generating-button {
+    background:var(--accent);
+    color:var(--on-accent);
+}
+
+.provider-bar {
+    display:flex;
+    align-items:center;
+    flex-wrap:wrap;
+    gap:8px 12px;
+    margin:0 4px 10px;
+}
+
+.provider-bar label {
+    display:flex;
+    align-items:center;
+    gap:6px;
+    min-width:0;
+    font-size:10px;
+    color:var(--muted);
+}
+
+.provider-bar select {
+    min-width:0;
+    max-width:180px;
+    padding:6px 8px;
+    border:1px solid var(--line);
+    border-radius:8px;
+    background:var(--surface);
+    color:var(--ink);
+    font-size:11px;
+}
+
+.provider-bar .action-button {
+    margin-left:auto;
+    padding:7px 11px;
+    font-size:11px;
+}
+
+.provider-dot {
+    width:8px;
+    height:8px;
+    flex-shrink:0;
+    border-radius:50%;
+    background:var(--muted);
+}
+
+.provider-dot[data-state=ready] {
+    background:#8fd0a0;
+}
+
+.provider-dot[data-state=warning] {
+    background:#e6c37a;
+}
+
+.provider-dot[data-state=unavailable] {
+    background:var(--danger);
+}
+
+.provider-notice {
+    margin:0 4px 10px;
+    padding:9px 12px;
+    border:1px solid var(--line);
+    border-radius:10px;
+    background:var(--soft);
+    color:var(--danger);
+    font-size:12px;
+    line-height:1.6;
+    overflow-wrap:anywhere;
+}
+
+.reply-note {
+    font-size:11px;
+    color:var(--muted);
+    font-style:italic;
+}
+
+.modal .provider-modal-content {
+    max-width:580px;
+}
+
+#refresh-providers-button {
+    margin-top:0;
+}
+
+.provider-feedback {
+    min-height:1.4em;
+    margin:12px 0;
+    font-size:12px;
+    line-height:1.6;
+}
+
+.provider-list {
+    display:flex;
+    flex-direction:column;
+    gap:14px;
+}
+
+.provider-card {
+    display:flex;
+    flex-direction:column;
+    gap:12px;
+    padding:16px;
+    border:1px solid var(--line);
+    border-radius:14px;
+}
+
+.provider-heading {
+    display:flex;
+    align-items:center;
+    flex-wrap:wrap;
+    gap:8px;
+}
+
+.provider-heading h3 {
+    margin:0;
+    font-size:15px;
+    margin-right:auto;
+}
+
+.provider-badge {
+    padding:3px 8px;
+    border:1px solid var(--line);
+    border-radius:6px;
+    font-size:10px;
+    color:var(--accent);
+}
+
+.provider-details {
+    display:grid;
+    grid-template-columns:auto minmax(0,1fr);
+    gap:4px 14px;
+    margin:0;
+    font-size:12px;
+    line-height:1.6;
+}
+
+.provider-details dt {
+    color:var(--muted);
+}
+
+.provider-details dd {
+    margin:0;
+    overflow-wrap:anywhere;
+}
+
+.provider-reason {
+    margin:0;
+    font-size:12px;
+    line-height:1.6;
+    color:var(--muted);
+}
+
+.provider-control {
+    display:flex;
+    flex-direction:column;
+    gap:6px;
+    min-width:0;
+}
+
+.modal input[type=text] {
+    width:100%;
+    min-width:0;
+    padding:11px 10px;
+    border:1px solid var(--line);
+    border-radius:8px;
+    background:var(--paper);
+    color:var(--ink);
+    font-size:13px;
+}
+
+.provider-custom {
+    display:flex;
+    align-items:flex-end;
+    gap:8px;
+}
+
+.provider-custom .provider-control {
+    flex:1;
+}
+
+.provider-actions {
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px;
+}
+
 @keyframes wave {
     0%,60%,100% {
         transform:translateY(0);
@@ -702,6 +893,19 @@ button:hover {
     }
     .composer-hint {
         font-size:9px;
+    }
+    .provider-bar label:not(#effort-field)>span {
+        position:absolute;
+        width:1px;
+        height:1px;
+        overflow:hidden;
+        clip-path:inset(50%);
+    }
+    .provider-bar select {
+        max-width:150px;
+    }
+    .modal input[type=text] {
+        font-size:16px;
     }
 }
 

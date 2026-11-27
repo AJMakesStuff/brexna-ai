@@ -10,7 +10,7 @@
     {% else %}
     <title>Brexna AI | Productivity AI Chatbot</title>
     {% endif %}
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='20261014-dark-2') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='20261127-providers-2') }}">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="shortcut icon" href="{{ url_for('static', filename='favicon.ico') }}" type="image/x-icon"
         sizes="1638x1638" />
@@ -45,6 +45,14 @@
         </div>
 
         <footer class="composer-area">
+        <p id="provider-notice" class="provider-notice" role="status" hidden></p>
+        <div class="provider-bar" role="group" aria-label="AI provider">
+            <span id="provider-status" class="provider-dot" role="img" aria-label="Checking providers"></span>
+            <label><span>Provider</span><select id="provider-select" disabled><option>Checking…</option></select></label>
+            <label><span>Model</span><select id="model-select" disabled><option>Provider default</option></select></label>
+            <label id="effort-field" hidden><span>Reasoning</span><select id="effort-select"></select></label>
+            <button type="button" id="provider-settings-button" class="action-button">AI Settings</button>
+        </div>
         <div class="input-container">
             <div id="typing-indicator" class="typing-indicator">
                 <span></span><span></span><span></span>
@@ -63,6 +71,13 @@
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                     stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
                     <rect x="6" y="6" width="12" height="12" rx="2" ry="2"></rect>
+                </svg>
+            </button>
+            <button type="button" id="stop-generating-button" class="input-button" title="Stop generating" aria-label="Stop generating" hidden>
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <rect x="9" y="9" width="6" height="6" fill="currentColor"></rect>
                 </svg>
             </button>
             <button id="send-button" class="input-button" title="Send message">
@@ -129,10 +144,23 @@
         </div>
     </div>
 
+    <div id="provider-settings-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="provider-title">
+        <div class="modal-content provider-modal-content">
+            <button type="button" class="modal-close-button" data-close aria-label="Close AI provider settings">&times;</button>
+            <h2 id="provider-title">AI Provider Settings</h2>
+            <p class="modal-description">Brexna uses the AI command-line tools installed and signed in where Brexna runs. Testing a connection sends one short request to that provider.</p>
+            <button type="button" id="refresh-providers-button" class="action-button">Refresh providers</button>
+            <p id="provider-feedback" class="provider-feedback" role="status"></p>
+            <div id="provider-list" class="provider-list"></div>
+            <button type="button" class="action-button" data-close>Done</button>
+        </div>
+    </div>
+
     <div id="chat-config" hidden
          data-personalities='{{ personalities | tojson }}'
          data-multiple-personalities="{{ enable_multiple_personalities_str }}"></div>
-    <script src="{{ url_for('static', filename='script.js', v='20261014-ui-1') }}"></script>
+    <script src="{{ url_for('static', filename='providers.js', v='20261127-docker') }}"></script>
+    <script src="{{ url_for('static', filename='script.js', v='20261127-providers') }}"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-python.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-javascript.min.js"></script>

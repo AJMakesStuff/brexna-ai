@@ -11,6 +11,8 @@ document.addEventListener('DOMContentLoaded', function () {
     const micButton = document.getElementById('mic-button');
     const typingIndicator = document.getElementById('typing-indicator');
     const stopSpeakingButton = document.getElementById('stop-speaking-button');
+    const stopGeneratingButton = document.getElementById('stop-generating-button');
+    const providers = window.BrexnaProviders;
 
     const personalityModal = document.getElementById('personality-modal');
     const modalCloseButton = document.querySelector('.modal-close-button'); // Refers to personality modal's close button
@@ -37,6 +39,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     let recognition;
     let sending = false;
+    let activeRequest = null;
     let voiceSessionActive = false;
     let playbackId = 0;
     let voices = [];
@@ -302,12 +305,9 @@ document.addEventListener('DOMContentLoaded', function () {
     document.addEventListener('keydown', event => {
         const modal = document.querySelector('.modal.visible');
         if (!modal) return;
-        if (event.key === 'Escape') {
-            if (modal === personalityModal) closePersonalityModal();
-            else closeSpeechSettingsModal();
-        }
+        if (event.key === 'Escape') modal.querySelector('.modal-close-button').click();
         if (event.key === 'Tab') {
-            const controls = [...modal.querySelectorAll('button, select')].filter(el => !el.disabled && el.getClientRects().length);
+            const controls = [...modal.querySelectorAll('button, select, input')].filter(el => !el.disabled && el.getClientRects().length);
             const first = controls[0], last = controls[controls.length - 1];
             if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
             else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
@@ -387,6 +387,8 @@ document.addEventListener('DOMContentLoaded', function () {
     // --- Core Chat Functionality ---
     sendButton.addEventListener('click', () => sendMessage(false)); // Call with false for typed input
     micButton.addEventListener('click', toggleSpeechInput);
+    // Stopping a reply is separate from stopping speech.
+    stopGeneratingButton.addEventListener('click', stopGenerating);
 
     stopSpeakingButton.addEventListener('click', () => {
         voiceSessionActive = false;
@@ -625,6 +627,82 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
+    // Server-Sent Events over fetch, because the request needs a POST body.
+    async function readEvents(response, onEvent) {
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        for (;;) {
+            const { value, done } = await reader.read();
+            buffer += decoder.decode(value, { stream: !done });
+            const blocks = buffer.split('\n\n');
+            buffer = blocks.pop();
+            for (const block of blocks) {
+                const lines = block.split('\n');
+                const type = lines.find(line => line.startsWith('event: '));
+                const data = lines.find(line => line.startsWith('data: '));
+                if (type && data) onEvent(type.slice(7), JSON.parse(data.slice(6)));
+            }
+            if (done) return;
+        }
+    }
+
+    // Renders partial replies at most every 80ms. Markdown treats an unfinished code fence as code.
+    function createReply() {
+        let element = null;
+        let text = '';
+        let timer = null;
+        const render = () => {
+            clearTimeout(timer);
+            timer = null;
+            const follow = chatBox.scrollHeight - chatBox.scrollTop - chatBox.clientHeight < 120;
+            if (!element) element = addMessage('bot', '');
+            typeMessage(element, text);
+            if (follow) chatBox.scrollTop = chatBox.scrollHeight;
+        };
+        return {
+            append(delta) {
+                const first = !text;
+                text += delta;
+                if (first) render();
+                else if (!timer) timer = setTimeout(render, 80);
+            },
+            finish(finalText) {
+                text = finalText;
+                render();
+            },
+            interrupt(note) {
+                if (text) render();
+                else element = addMessage('bot', '');
+                const notice = document.createElement('p');
+                notice.className = 'reply-note';
+                notice.textContent = note;
+                element.appendChild(notice);
+                chatBox.scrollTop = chatBox.scrollHeight;
+            }
+        };
+    }
+
+    async function stopGenerating() {
+        const active = activeRequest;
+        if (!active || active.stopping) return;
+        active.stopping = true;
+        stopGeneratingButton.disabled = true;
+        try {
+            const response = await fetch('/chat/cancel', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ requestId: active.id })
+            });
+            // A started request that can no longer be cancelled has already been saved.
+            if (response.status === 404 && active.started) return;
+        } catch (error) {
+            console.warn('Could not send the cancellation:', error);
+        }
+        active.stopped = true;
+        active.controller.abort();
+    }
+
     async function sendMessage(isSpeechInput = false) { // Added isSpeechInput parameter
         const message = userInput.value.trim();
         const selectedPersonality = currentSelectedPersonality;
@@ -635,7 +713,13 @@ document.addEventListener('DOMContentLoaded', function () {
         if (isSpeechInput && isGoodbye(message)) voiceSessionActive = false;
         sending = true;
         sendButton.disabled = true;
+        sendButton.hidden = true;
+        stopGeneratingButton.hidden = false;
+        stopGeneratingButton.disabled = false;
         if (changePersonalityButton) changePersonalityButton.disabled = true;
+        const selection = providers.selection();
+        const providerName = providers.name();
+        providers.setBusy(true);
 
         removeInitialGreeting();
 
@@ -645,21 +729,25 @@ document.addEventListener('DOMContentLoaded', function () {
         chatBox.scrollTop = chatBox.scrollHeight;
 
         typingIndicator.classList.add('visible');
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 220000);
+        const active = { id: crypto.randomUUID(), controller: new AbortController() };
+        activeRequest = active;
+        // Allows for the server's own timeout, including one retry of a failed session resume.
+        const timeout = setTimeout(() => active.controller.abort(), (providers.timeout() * 2 + 40) * 1000);
         const waitingNotice = document.createElement('span');
         waitingNotice.className = 'waiting-notice';
         waitingNotice.textContent = 'A.I. is thinking...';
         waitingNotice.setAttribute('role', 'status');
         typingIndicator.appendChild(waitingNotice);
         const slowNotice = setTimeout(() => {
-            waitingNotice.textContent = 'Gemini is taking longer; the server may be retryingâ€¦';
+            waitingNotice.textContent = `${providerName} is taking longer than usual…`;
         }, 15000);
+        const reply = createReply();
+        let partial = false;
 
         try {
-            const response = await fetch('/chat', {
+            const response = await fetch('/chat/stream', {
                 method: 'POST',
-                signal: controller.signal,
+                signal: active.controller.signal,
                 headers: {
                     'Content-Type': 'application/json'
                 },
@@ -667,35 +755,51 @@ document.addEventListener('DOMContentLoaded', function () {
                     message: message,
                     personality: selectedPersonality,
                     timezone: userTimezone,
-                    sessionId: sessionId
+                    sessionId: sessionId,
+                    requestId: active.id,
+                    ...selection
                 })
             });
 
-            const data = await response.json();
-            if (response.ok) {
-                if (typeof data.response !== 'string' || !data.response.trim()) {
-                    throw new Error('The server returned an empty reply.');
-                }
-                const botContentDiv = addMessage('bot', '');
-                typeMessage(botContentDiv, data.response);
-                // Speech playback must not keep the chat request locked.
-                if (isSpeechInput && ('speechSynthesis' in window)) {
-                    speakMessage(data.response, !isGoodbye(message)).catch(error => console.error('Speech playback failed:', error));
-                }
-
-            } else {
-                console.error('Server error:', data.error);
-                addMessage('bot', `Error: ${data.error || 'Unknown server error.'}`);
-                if (!userInput.value) userInput.value = message;
+            if (!response.ok) {
+                const data = await response.json().catch(() => ({}));
+                throw new Error(data.error || `The server returned status ${response.status}.`);
             }
-            typingIndicator.classList.remove('visible');
-            chatBox.scrollTop = chatBox.scrollHeight;
+            let answer = null;
+            let failure = null;
+            await readEvents(response, (type, data) => {
+                if (type === 'start') {
+                    active.started = true;
+                } else if (type === 'delta') {
+                    partial = true;
+                    typingIndicator.classList.remove('visible');
+                    reply.append(data.text);
+                } else if (type === 'done') {
+                    answer = data.response;
+                } else if (type === 'error') {
+                    failure = data.error;
+                }
+            });
+            if (failure) throw new Error(failure);
+            if (typeof answer !== 'string' || !answer.trim()) {
+                throw new Error('The reply was interrupted before it finished.');
+            }
+            reply.finish(answer);
+            // Speech starts only once the reply is complete, and must not keep the chat locked.
+            if (isSpeechInput && ('speechSynthesis' in window)) {
+                speakMessage(answer, !isGoodbye(message)).catch(error => console.error('Speech playback failed:', error));
+            }
         } catch (error) {
-            console.error('Network or client-side error:', error);
-            typingIndicator.classList.remove('visible');
-            addMessage('bot', error.name === 'AbortError'
-                ? 'Error: The request took too long. Please try again.'
-                : `Error: Could not complete the chat request. (${error.message || error})`);
+            if (active.stopped) {
+                reply.interrupt('Reply stopped. This exchange was not saved.');
+            } else {
+                console.error('Chat request failed:', error);
+                if (partial) reply.interrupt('Reply interrupted. This exchange was not saved.');
+                addMessage('bot', error.name === 'AbortError'
+                    ? 'Error: The request took too long. Please try again.'
+                    : `Error: ${error.message || error}`);
+                providers.refresh();
+            }
             if (!userInput.value) userInput.value = message;
             chatBox.scrollTop = chatBox.scrollHeight;
         } finally {
@@ -703,10 +807,13 @@ document.addEventListener('DOMContentLoaded', function () {
             clearTimeout(slowNotice);
             waitingNotice.remove();
             typingIndicator.classList.remove('visible');
+            activeRequest = null;
             sending = false;
             sendButton.disabled = false;
+            sendButton.hidden = false;
+            stopGeneratingButton.hidden = true;
+            providers.setBusy(false);
             if (changePersonalityButton) changePersonalityButton.disabled = false;
         }
     }
 });
-
